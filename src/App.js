@@ -313,6 +313,59 @@ function Human({ position, scale = 1.8 }) {
   )
 }
 
+
+// --- Building: Rectangular, L-shaped, or Cuboid ---
+function Building({ type = 'rect', width = 4, depth = 4, height = 4, color = "#cccccc", position, rotation }) {
+  // Random variation for L-shape cutout
+  const cutout = type === 'L' ? (Math.random() > 0.5 ? 'front-right' : 'back-left') : null;
+
+  return (
+    <group position={position} rotation={rotation}>
+      {type === 'rect' && (
+        <mesh position={[0, height / 2, 0]}>
+          <boxGeometry args={[width, height, depth]} />
+          <meshStandardMaterial color={color} />
+        </mesh>
+      )}
+
+      {type === 'cube' && (
+        <mesh position={[0, height / 2, 0]}>
+          <boxGeometry args={[width, height, width]} />
+          <meshStandardMaterial color={color} />
+        </mesh>
+      )}
+
+      {type === 'L' && (
+        <group>
+          {/* Main Block */}
+          <mesh position={[0, height / 2, 0]}>
+            <boxGeometry args={[width, height, depth]} />
+            <meshStandardMaterial color={color} />
+          </mesh>
+          {/* Add a perpendicular wing to make it L-shaped OR cut out a corner. 
+              Easier implementation: Two intersecting boxes or one box minus a corner.
+              Let's do two boxes for L-shape. 
+          */}
+        </group>
+      )}
+
+      {/* Simplified L-Shape: Main block + Wing */}
+      {type === 'L' && (
+        <group>
+          <mesh position={[-width / 4, height / 2, 0]}>
+            <boxGeometry args={[width / 2, height, depth]} />
+            <meshStandardMaterial color={color} />
+          </mesh>
+          <mesh position={[width / 4, height / 2, depth / 4]}>
+            <boxGeometry args={[width / 2, height, depth / 2]} />
+            <meshStandardMaterial color={color} />
+          </mesh>
+        </group>
+      )}
+    </group>
+  )
+}
+
 // --- Main App ---
 function App() {
   const gates = [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2]
@@ -359,6 +412,132 @@ function App() {
     )
   }
 
+  // --- Procedural Buildings (Dual Zone, Elongated, Organic) ---
+  const buildings = []
+
+  // Helper to check collision between a new candidate and existing buildings
+  // We approximate each building as a series of circles to handle elongated shapes roughly
+  const checkCollision = (candidate, existingList) => {
+    // candidate: { x, z, angle, width, depth, type }
+    // Decompose candidate into check points
+    const getPoints = (b) => {
+      const pts = []
+      // Simple approximation: 3 points along the main axis
+      // If L-shape, we might need more, but let's approximate L as a slightly fatter rect for collision to ensure gaps
+      const steps = Math.ceil(Math.max(b.width, b.depth) / 4)
+      const dx = Math.sin(b.angle)
+      const dz = Math.cos(b.angle)
+      const len = b.depth // assume depth is the long axis for calculation
+
+      for (let i = 0; i <= steps; i++) {
+        const t = (i / steps) - 0.5
+        pts.push({
+          x: b.x + dx * (t * len),
+          z: b.z + dz * (t * len),
+          r: (b.width / 2) + 1.5 // Radius = half width + 1.5m buffer (ensure 1-3m gap)
+        })
+      }
+      return pts
+    }
+
+    const newPts = getPoints(candidate)
+
+    for (let other of existingList) {
+      // Quick bounding box check (optimization)
+      const dist = Math.sqrt((candidate.x - other.x) ** 2 + (candidate.z - other.z) ** 2)
+      if (dist > (candidate.depth + other.depth)) continue
+
+      // Detailed check
+      const otherPts = getPoints(other)
+      for (let p1 of newPts) {
+        for (let p2 of otherPts) {
+          const d = Math.sqrt((p1.x - p2.x) ** 2 + (p1.z - p2.z) ** 2)
+          if (d < (p1.r + p2.r)) return true // Collision
+        }
+      }
+    }
+    return false
+  }
+
+  const zones = [
+    { minR: 105, maxR: 155, count: 400 }, // Inner Ring (Second outermost)
+    { minR: 165, maxR: 215, count: 600 }  // Outer Ring (Outermost)
+  ]
+  const existingPos = [] // Store full building data: {x, z, angle, width, depth, type}
+
+  const roadAngles = [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2]
+
+  zones.forEach(zone => {
+    let attempts = 0
+    const maxAttempts = zone.count * 10
+
+    while (existingPos.filter(b => {
+      const d = Math.sqrt(b.x * b.x + b.z * b.z)
+      return d >= zone.minR && d <= zone.maxR
+    }).length < zone.count && attempts < maxAttempts) {
+      attempts++
+
+      const r = zone.minR + Math.random() * (zone.maxR - zone.minR)
+      const angle = Math.random() * Math.PI * 2
+
+      // Road Avoidance
+      let hitsRoad = false
+      for (let ra of roadAngles) {
+        let diff = Math.abs(angle - ra)
+        if (diff > Math.PI) diff = 2 * Math.PI - diff
+        const arcLen = diff * r
+        if (arcLen < (roadWidth / 2 + 3)) { // Buffer
+          hitsRoad = true; break;
+        }
+      }
+      if (hitsRoad) continue
+
+      const x = Math.cos(angle) * r
+      const z = Math.sin(angle) * r
+
+      const bType = Math.random() > 0.4 ? 'L' : (Math.random() > 0.5 ? 'cube' : 'rect') // Even more L shapes
+
+      // Specs: Rect 8-15m long, 4-7m wide.
+      // L-shapes 10-12m arms.
+      // Cuboids 12-18m long.
+      let width = 4 + Math.random() * 3 // 4-7
+      let depth = 8 + Math.random() * 7 // 8-15 (Rect)
+
+      if (bType === 'cube') {
+        depth = 12 + Math.random() * 6 // 12-18
+      }
+      if (bType === 'L') {
+        width = 5 + Math.random() * 3
+        depth = 10 + Math.random() * 3 // 10-13
+      }
+
+      const rot = Math.random() * Math.PI * 2 // Organic random rotation
+
+      const candidate = { x, z, angle: rot, width, depth, type: bType }
+
+      if (!checkCollision(candidate, existingPos)) {
+        existingPos.push(candidate)
+
+        // Height: uniform below road (18). 
+        // Base=10. Target~7m.
+        const bHeight = 6.5 + Math.random() * 1.5
+
+        buildings.push(
+          <Building
+            key={`b-${buildings.length}`}
+            type={bType}
+            width={width}
+            depth={depth}
+            height={bHeight}
+            color={`hsl(0, 0%, ${75 + Math.random() * 15}%)`} // Light grey variations
+            position={[x, 10, z]}
+            rotation={[0, rot, 0]}
+          />
+        )
+      }
+    }
+  })
+
   return (
     <Canvas
       camera={{ position: [300, 300, 300], fov: 45 }}
@@ -376,7 +555,7 @@ function App() {
       <mesh position={[0, lowLevel / 2, 0]}>
         {/* OPTIMIZATION: Reduced cylinder segments 64 -> 48 */}
         <cylinderGeometry args={[outerWallRadius + 2, outerWallRadius + 5, lowLevel, 48]} />
-        <meshStandardMaterial color="#f2e8d5" />
+        <meshStandardMaterial color="#4b3621" /> {/* Transformed white baseplate to Dark Brown */}
       </mesh>
 
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 1, 0]}>
@@ -386,6 +565,7 @@ function App() {
       </mesh>
 
       <mesh position={[0, highLevel / 2, 0]}>
+        {/* Inner elevated platform for green zone */}
         <cylinderGeometry args={[100, 100, highLevel, 48]} />
         <meshStandardMaterial color="#e6ddc4" />
       </mesh>
@@ -421,6 +601,9 @@ function App() {
             <GateHouse key={i} radius={220} angle={angle} color="#6d5432" />
           ))}
         </group>
+
+        {/* Buildings on the Dark Brown baseplate (y=lowLevel) */}
+        {buildings}
 
         <group position={[0, 0, 0]}>
           <CardinalRoads length={450} width={roadWidth} elevation={highLevel - 0.2} groundY={lowLevel} />
