@@ -1,5 +1,6 @@
+import React, { useMemo } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { OrbitControls } from '@react-three/drei'
+import { OrbitControls, Sky, Sparkles } from '@react-three/drei'
 
 // --- CityWall: segmented circular wall with gate openings and optional bastions ---
 function CityWall({ radius, height, thickness, color = "#d4b27d", segments = 288, gates = [], gateWidth = 0.05, bastionCount = 0, hasCrenellations = false }) {
@@ -148,6 +149,22 @@ function Mosque({ scale = 1 }) {
         <boxGeometry args={[12, 8, 12]} />
         <meshStandardMaterial color="#f0e6d2" />
       </mesh>
+
+      {/* Arched Doorways (Cardinal points) - Corrected 180-degree Centered Arch */}
+      {[0, Math.PI / 2, Math.PI, 3 * Math.PI / 2].map((angle, i) => (
+        <group key={`door-${i}`} rotation={[0, angle, 0]} position={[0, 2.5, 0]}>
+          <mesh position={[0, 0, 6.05]}>
+            <boxGeometry args={[4, 5, 0.1]} />
+            <meshStandardMaterial color="#1a110d" />
+          </mesh>
+          {/* Symmetrical Arch Face: Centered thetaStart at -PI/2 */}
+          <mesh position={[0, 2.5, 6.05]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[2, 2, 0.1, 16, 1, false, -Math.PI / 2, Math.PI]} />
+            <meshStandardMaterial color="#1a110d" />
+          </mesh>
+        </group>
+      ))}
+
       <mesh position={[0, 8, 0]}>
         {/* OPTIMIZATION: Reduced sphere segments */}
         <sphereGeometry args={[5, 24, 24, 0, Math.PI * 2, 0, Math.PI / 2]} />
@@ -184,26 +201,87 @@ function Palace({ scale = 1, rotation }) {
   )
 }
 
-// --- CardinalRoads: Elevated with supporting walls ---
+// --- CardinalRoads: Elevated with bridges over moat and ramps to desert ---
 function CardinalRoads({ length, width = 6, height = 0.2, color = "#a8874f", elevation = 0, groundY = 0 }) {
   const roads = []
-  const halfLength = length / 2
+  const outerWallRadius = 220
+  const moatEnd = 265
+  const bridgeEndRadius = 270
+  const rampLength = 35 // Slightly longer for a more natural slope
+  const bridgeThickness = 3.0 // Requested 3m thickness
+
+  // desert level (elevated surrounding ground)
+  const desertLevel = 2.0
+  // Ramp connects from bridge surface top to desert surface top
+  const elevationDiff = elevation - desertLevel
+  const rampAngle = Math.atan(elevationDiff / rampLength)
   const angles = [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2]
 
   angles.forEach((angle, i) => {
-    const x = Math.cos(angle) * halfLength
-    const z = Math.sin(angle) * halfLength
-
     roads.push(
-      <group key={i} rotation={[0, -angle, 0]} position={[x, 0, z]}>
-        <mesh position={[0, elevation + 0.1, 0]}>
-          <boxGeometry args={[length, height, width]} />
+      <group key={i} rotation={[0, -angle, 0]}>
+        {/* 1. THICK BRIDGE SLAB (Surface section) */}
+        <mesh position={[bridgeEndRadius / 2, elevation - bridgeThickness / 2, 0]}>
+          <boxGeometry args={[bridgeEndRadius, bridgeThickness, width]} />
           <meshStandardMaterial color={color} />
         </mesh>
-        <mesh position={[0, (elevation + groundY) / 2, 0]}>
-          <boxGeometry args={[length, elevation - groundY, width * 0.8]} />
+
+        {/* 2. SUPPORT STRUCTURE - CITY SECTION (Center to outer wall) */}
+        {/* Stretches from groundY up to the bottom of the 3m bridge slab */}
+        <mesh position={[outerWallRadius / 2, (elevation - bridgeThickness + groundY) / 2, 0]}>
+          <boxGeometry args={[outerWallRadius, elevation - bridgeThickness - groundY, width * 0.9]} />
           <meshStandardMaterial color="#c0a067" />
         </mesh>
+
+        {/* 3. BRIDGE PILLAR at moat edge */}
+        <mesh position={[moatEnd, (elevation - bridgeThickness + desertLevel) / 2, 0]}>
+          <boxGeometry args={[8, elevation - bridgeThickness - desertLevel, width * 0.95]} />
+          <meshStandardMaterial color="#c0a067" />
+        </mesh>
+
+        {/* 4. DOWNWARD RAMP (After bridge crossing) */}
+        <group position={[bridgeEndRadius, elevation, 0]}>
+          <mesh
+            position={[rampLength / 2, -elevationDiff / 2, 0]}
+            rotation={[0, 0, -rampAngle]}
+          >
+            {/* Ramp surface matches bridge surface color, has thickness to meet the slab */}
+            <boxGeometry args={[rampLength / Math.cos(rampAngle), 0.5, width]} />
+            <meshStandardMaterial color={color} />
+          </mesh>
+          {/* Solid Fill under the ramp to avoid transparent gaps */}
+          <mesh position={[rampLength / 2, -elevationDiff / 1.5, 0]}>
+            <boxGeometry args={[rampLength, elevationDiff, width * 0.9]} />
+            <meshStandardMaterial color="#c0a067" />
+          </mesh>
+        </group>
+
+        {/* MIRRORED SIDE (Symmetrical) */}
+        <mesh position={[-bridgeEndRadius / 2, elevation - bridgeThickness / 2, 0]}>
+          <boxGeometry args={[bridgeEndRadius, bridgeThickness, width]} />
+          <meshStandardMaterial color={color} />
+        </mesh>
+        <mesh position={[-outerWallRadius / 2, (elevation - bridgeThickness + groundY) / 2, 0]}>
+          <boxGeometry args={[outerWallRadius, elevation - bridgeThickness - groundY, width * 0.9]} />
+          <meshStandardMaterial color="#c0a067" />
+        </mesh>
+        <mesh position={[-moatEnd, (elevation - bridgeThickness + desertLevel) / 2, 0]}>
+          <boxGeometry args={[8, elevation - bridgeThickness - desertLevel, width * 0.95]} />
+          <meshStandardMaterial color="#c0a067" />
+        </mesh>
+        <group position={[-bridgeEndRadius, elevation, 0]}>
+          <mesh
+            position={[-rampLength / 2, -elevationDiff / 2, 0]}
+            rotation={[0, 0, rampAngle]}
+          >
+            <boxGeometry args={[rampLength / Math.cos(rampAngle), 0.5, width]} />
+            <meshStandardMaterial color={color} />
+          </mesh>
+          <mesh position={[-rampLength / 2, -elevationDiff / 1.5, 0]}>
+            <boxGeometry args={[rampLength, elevationDiff, width * 0.9]} />
+            <meshStandardMaterial color="#c0a067" />
+          </mesh>
+        </group>
       </group>
     )
   })
@@ -270,14 +348,26 @@ function GateHouse({ radius, angle, color = "#a8874f" }) {
         <cylinderGeometry args={[bastionRadius, bastionRadius, bastionHeight, 16]} />
         <meshStandardMaterial color={color} />
       </mesh>
-      <mesh position={[0, 30, 0]}>
-        <boxGeometry args={[24, 15, 14]} />
+      {/* Central connecting structure - split to create tunnel */}
+      {/* Left half */}
+      <mesh position={[-6, 30, 0]}>
+        <boxGeometry args={[12, 15, 14]} />
         <meshStandardMaterial color={color} />
       </mesh>
-      <mesh position={[0, 20, 7.1]}>
-        <boxGeometry args={[10, 20, 1]} />
-        <meshStandardMaterial color="#3d2b1f" />
+      {/* Right half */}
+      <mesh position={[6, 30, 0]}>
+        <boxGeometry args={[12, 15, 14]} />
+        <meshStandardMaterial color={color} />
       </mesh>
+
+      {/* Arched lintel above tunnel passage */}
+      <mesh position={[0, 40, 0]}>
+        <boxGeometry args={[24, 5, 14]} />
+        <meshStandardMaterial color={color} />
+      </mesh>
+
+      {/* 10m tall tunnel passage created by the gap between structures */}
+
       <mesh position={[0, 37.5 + 4, 0]} scale={[1, 1.3, 1]}>
         {/* OPTIMIZATION: Reduced sphere segments */}
         <sphereGeometry args={[10, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
@@ -293,6 +383,175 @@ function GateHouse({ radius, angle, color = "#a8874f" }) {
       <group position={[12, 46, 0]}>
         <Merlons width={14} depth={14} count={4} y={0} />
       </group>
+    </group>
+  )
+}
+
+// --- Blockade: Fortification at wall-road intersections ---
+function Blockade({ radius, angle, color = "#c4a66d" }) {
+  const x = Math.cos(angle) * radius
+  const z = Math.sin(angle) * radius
+
+  const width = 12
+  const depth = 12
+  const height = 22
+
+  // Arch parameters
+  const archHeight = 10
+  const archWidth = 8
+
+  return (
+    <group position={[x, 0, z]} rotation={[0, -angle, 0]}>
+      {/* Left wall section */}
+      <mesh position={[-width / 2 + 1.5, height / 2, 0]}>
+        <boxGeometry args={[3, height, depth]} />
+        <meshStandardMaterial color={color} />
+      </mesh>
+
+      {/* Right wall section */}
+      <mesh position={[width / 2 - 1.5, height / 2, 0]}>
+        <boxGeometry args={[3, height, depth]} />
+        <meshStandardMaterial color={color} />
+      </mesh>
+
+      {/* Top lintel above arch */}
+      <mesh position={[0, archHeight + (height - archHeight) / 2, 0]}>
+        <boxGeometry args={[width, height - archHeight, depth]} />
+        <meshStandardMaterial color={color} />
+      </mesh>
+
+      {/* Islamic arch (pointed) - approximated with box and angled sides */}
+      <mesh position={[-archWidth / 4, archHeight - 1, 0]} rotation={[0, 0, Math.PI / 8]}>
+        <boxGeometry args={[1, 2, depth]} />
+        <meshStandardMaterial color={color} />
+      </mesh>
+      <mesh position={[archWidth / 4, archHeight - 1, 0]} rotation={[0, 0, -Math.PI / 8]}>
+        <boxGeometry args={[1, 2, depth]} />
+        <meshStandardMaterial color={color} />
+      </mesh>
+
+      {/* Crenellation on top */}
+      <group position={[0, height, 0]}>
+        {[-4, -2, 0, 2, 4].map((offset, i) => (
+          <mesh key={i} position={[offset, 1, 0]}>
+            <boxGeometry args={[1.5, 2, depth]} />
+            <meshStandardMaterial color={color} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  )
+}
+
+// --- Mountains: Rugged distant peaks using multi-layered geometry ---
+function Mountains({ count = 18, minRadius = 650, maxRadius = 1000 }) {
+  const peaks = useMemo(() => {
+    const items = []
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4
+      const dist = minRadius + Math.random() * (maxRadius - minRadius)
+      const x = Math.cos(angle) * dist
+      const z = Math.sin(angle) * dist
+      const height = 120 + Math.random() * 180
+      const radius = 100 + Math.random() * 120
+
+      // Fractured mountain looks: multiple nested cones with randomized rotations
+      items.push(
+        <group key={i} position={[x, height / 2 - 10, z]}>
+          <mesh rotation={[0, Math.random() * 2, 0]}>
+            <coneGeometry args={[radius, height, 6]} />
+            <meshStandardMaterial color="#6b5432" roughness={1} />
+          </mesh>
+          <mesh position={[radius * 0.3, -height * 0.2, -radius * 0.2]} rotation={[0.2, Math.random(), 0.1]}>
+            <coneGeometry args={[radius * 0.7, height * 0.9, 5]} />
+            <meshStandardMaterial color="#5a462b" roughness={1} />
+          </mesh>
+          <mesh position={[-radius * 0.2, -height * 0.15, radius * 0.3]} rotation={[-0.1, Math.random(), -0.2]}>
+            <coneGeometry args={[radius * 0.5, height * 0.85, 4]} />
+            <meshStandardMaterial color="#7a6248" roughness={1} />
+          </mesh>
+        </group>
+      )
+    }
+    return items
+  }, [count, minRadius, maxRadius])
+
+  return <group>{peaks}</group>
+}
+
+// --- OrganicTerrain: Large-scale undulating desert environment ---
+function OrganicTerrain() {
+  const segments = 128
+  const innerRadius = 265
+  const outerRadius = 1500
+
+  return (
+    <group position={[0, 2.0, 0]}>
+      {/* Physical Geometric Hole using RingGeometry - impossible to stay covered */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <ringGeometry args={[innerRadius, outerRadius, segments, 16]} />
+        <meshStandardMaterial
+          color="#d2b48c"
+          roughness={1}
+          onBeforeCompile={(shader) => {
+            shader.vertexShader = shader.vertexShader.replace(
+              '#include <begin_vertex>',
+              `
+              vec3 vPos = position;
+              // Mix of low and high frequency noise for realistic dunes
+              float h = sin(vPos.x * 0.01) * 8.0 + cos(vPos.y * 0.008) * 6.0;
+              h += sin(vPos.x * 0.03 + vPos.y * 0.02) * 2.5;
+              h += sin(vPos.x * 0.08) * 0.8; 
+              
+              // Fade height at the inner edge to meet the moat walls
+              float dist = length(vPos.xy);
+              float mask = smoothstep(265.0, 450.0, dist);
+              vec3 transformed = vec3(vPos.x, vPos.y, vPos.z + h * mask);
+              `
+            );
+          }}
+        />
+      </mesh>
+    </group>
+  )
+}
+
+// --- CityMoat: Professional integrated ditch and water system ---
+function CityMoat({ outerWallRadius = 220 }) {
+  const innerR = outerWallRadius + 5
+  const outerR = outerWallRadius + 45
+
+  return (
+    <group>
+      {/* 1. MOAT WATER - Vibrant blue with metalness and transparency */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -3.5, 0]}>
+        <ringGeometry args={[innerR - 0.2, outerR + 0.2, 64]} />
+        <meshStandardMaterial
+          color="#0077be"
+          roughness={0.05}
+          metalness={0.8}
+          transparent
+          opacity={0.85}
+        />
+      </mesh>
+
+      {/* 2. INNER DITCH WALL (City Side) */}
+      <mesh position={[0, 2.5, 0]}>
+        <cylinderGeometry args={[innerR, innerR, 15, 64, 1, true]} />
+        <meshStandardMaterial color="#6b5a3e" side={2} />
+      </mesh>
+
+      {/* 3. OUTER DITCH WALL (Desert Side) */}
+      <mesh position={[0, -1.5, 0]}>
+        <cylinderGeometry args={[outerR, outerR, 7, 64, 1, true]} />
+        <meshStandardMaterial color="#6b5a3e" side={2} />
+      </mesh>
+
+      {/* 4. DITCH FLOOR (Dark Mud) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -5, 0]}>
+        <ringGeometry args={[innerR, outerR, 64]} />
+        <meshStandardMaterial color="#2d2419" roughness={1} />
+      </mesh>
     </group>
   )
 }
@@ -333,20 +592,6 @@ function Building({ type = 'rect', width = 4, depth = 4, height = 4, color = "#c
           <boxGeometry args={[width, height, width]} />
           <meshStandardMaterial color={color} />
         </mesh>
-      )}
-
-      {type === 'L' && (
-        <group>
-          {/* Main Block */}
-          <mesh position={[0, height / 2, 0]}>
-            <boxGeometry args={[width, height, depth]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-          {/* Add a perpendicular wing to make it L-shaped OR cut out a corner. 
-              Easier implementation: Two intersecting boxes or one box minus a corner.
-              Let's do two boxes for L-shape. 
-          */}
-        </group>
       )}
 
       {/* Simplified L-Shape: Main block + Wing */}
@@ -412,125 +657,106 @@ function App() {
     )
   }
 
-  // --- Procedural Buildings (Dual Zone, Elongated, Organic) ---
+  // --- Dense Residential District (TWO RINGS: 108-152 and 168-212) ---
   const buildings = []
 
-  // Helper to check collision between a new candidate and existing buildings
-  // We approximate each building as a series of circles to handle elongated shapes roughly
-  const checkCollision = (candidate, existingList) => {
-    // candidate: { x, z, angle, width, depth, type }
-    // Decompose candidate into check points
-    const getPoints = (b) => {
-      const pts = []
-      // Simple approximation: 3 points along the main axis
-      // If L-shape, we might need more, but let's approximate L as a slightly fatter rect for collision to ensure gaps
-      const steps = Math.ceil(Math.max(b.width, b.depth) / 4)
-      const dx = Math.sin(b.angle)
-      const dz = Math.cos(b.angle)
-      const len = b.depth // assume depth is the long axis for calculation
-
-      for (let i = 0; i <= steps; i++) {
-        const t = (i / steps) - 0.5
-        pts.push({
-          x: b.x + dx * (t * len),
-          z: b.z + dz * (t * len),
-          r: (b.width / 2) + 1.5 // Radius = half width + 1.5m buffer (ensure 1-3m gap)
-        })
-      }
-      return pts
-    }
-
-    const newPts = getPoints(candidate)
-
-    for (let other of existingList) {
-      // Quick bounding box check (optimization)
-      const dist = Math.sqrt((candidate.x - other.x) ** 2 + (candidate.z - other.z) ** 2)
-      if (dist > (candidate.depth + other.depth)) continue
-
-      // Detailed check
-      const otherPts = getPoints(other)
-      for (let p1 of newPts) {
-        for (let p2 of otherPts) {
-          const d = Math.sqrt((p1.x - p2.x) ** 2 + (p1.z - p2.z) ** 2)
-          if (d < (p1.r + p2.r)) return true // Collision
-        }
-      }
-    }
-    return false
-  }
-
-  const zones = [
-    { minR: 105, maxR: 155, count: 400 }, // Inner Ring (Second outermost)
-    { minR: 165, maxR: 215, count: 600 }  // Outer Ring (Outermost)
+  // Two distinct rings
+  const rings = [
+    { minR: 108, maxR: 152 }, // Inner ring (100-160 wall zone)
+    { minR: 168, maxR: 212 }  // Outer ring (160-220 wall zone)
   ]
-  const existingPos = [] // Store full building data: {x, z, angle, width, depth, type}
 
   const roadAngles = [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2]
+  const roadHalfWidth = (roadWidth / 2) + 10 // Increased clearance to prevent Z-fighting
 
-  zones.forEach(zone => {
-    let attempts = 0
-    const maxAttempts = zone.count * 10
+  const ringStep = 8  // Fixed geometric spacing
+  const sectorStep = 14 // Fixed geometric spacing
 
-    while (existingPos.filter(b => {
-      const d = Math.sqrt(b.x * b.x + b.z * b.z)
-      return d >= zone.minR && d <= zone.maxR
-    }).length < zone.count && attempts < maxAttempts) {
-      attempts++
+  const existingPos = []
 
-      const r = zone.minR + Math.random() * (zone.maxR - zone.minR)
-      const angle = Math.random() * Math.PI * 2
+  // Process each ring
+  rings.forEach((ring, ringIdx) => {
+    // Iterate through radial rings
+    for (let r = ring.minR; r < ring.maxR; r += ringStep) {
+      const circumference = 2 * Math.PI * r
+      const sectorCount = Math.floor(circumference / sectorStep)
 
-      // Road Avoidance
-      let hitsRoad = false
-      for (let ra of roadAngles) {
-        let diff = Math.abs(angle - ra)
-        if (diff > Math.PI) diff = 2 * Math.PI - diff
-        const arcLen = diff * r
-        if (arcLen < (roadWidth / 2 + 3)) { // Buffer
-          hitsRoad = true; break;
+      for (let s = 0; s < sectorCount; s++) {
+        const angle = (s / sectorCount) * Math.PI * 2
+
+        // Road Avoidance
+        let hitsRoad = false
+        for (let ra of roadAngles) {
+          let diff = Math.abs(angle - ra)
+          if (diff > Math.PI) diff = 2 * Math.PI - diff
+          const arcLen = diff * r
+          if (arcLen < roadHalfWidth) {
+            hitsRoad = true
+            break
+          }
         }
-      }
-      if (hitsRoad) continue
+        if (hitsRoad) continue
 
-      const x = Math.cos(angle) * r
-      const z = Math.sin(angle) * r
+        // Minimal random skip (only 5% chance)
+        if (Math.random() > 0.95) continue
 
-      const bType = Math.random() > 0.4 ? 'L' : (Math.random() > 0.5 ? 'cube' : 'rect') // Even more L shapes
+        const x = Math.cos(angle) * r
+        const z = Math.sin(angle) * r
 
-      // Specs: Rect 8-15m long, 4-7m wide.
-      // L-shapes 10-12m arms.
-      // Cuboids 12-18m long.
-      let width = 4 + Math.random() * 3 // 4-7
-      let depth = 8 + Math.random() * 7 // 8-15 (Rect)
+        // Building Type
+        const type = Math.random() > 0.5 ? 'L' : (Math.random() > 0.6 ? 'cube' : 'rect')
 
-      if (bType === 'cube') {
-        depth = 12 + Math.random() * 6 // 12-18
-      }
-      if (bType === 'L') {
-        width = 5 + Math.random() * 3
-        depth = 10 + Math.random() * 3 // 10-13
-      }
+        // Elongated dimensions: 15-30m long × 8-15m wide
+        let width = 8 + Math.random() * 7   // 8-15m
+        let depth = 15 + Math.random() * 15 // 15-30m (elongated)
 
-      const rot = Math.random() * Math.PI * 2 // Organic random rotation
+        if (type === 'cube') {
+          width = depth = 10 + Math.random() * 5 // 10-15m square
+        }
+        if (type === 'L') {
+          width = 10 + Math.random() * 5  // 10-15m
+          depth = 18 + Math.random() * 10 // 18-28m
+        }
 
-      const candidate = { x, z, angle: rot, width, depth, type: bType }
+        // Cardinal-only rotation
+        const cardinalRots = [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2]
+        const rot = cardinalRots[Math.floor(Math.random() * 4)]
 
-      if (!checkCollision(candidate, existingPos)) {
-        existingPos.push(candidate)
+        // Collision check (simple radius approximation)
+        let overlaps = false
+        const myRad = Math.max(width, depth) / 2
 
-        // Height: uniform below road (18). 
-        // Base=10. Target~7m.
-        const bHeight = 6.5 + Math.random() * 1.5
+        for (let other of existingPos) {
+          const dist = Math.sqrt((x - other.x) ** 2 + (z - other.z) ** 2)
+          const otherRad = Math.max(other.width, other.depth) / 2
+          // Minimal gap: 0.7m
+          if (dist < (myRad + otherRad + 0.7)) {
+            overlaps = true
+            break
+          }
+        }
+        if (overlaps) continue
+
+        existingPos.push({ x, z, width, depth })
+
+        // Varied heights: 5-10m
+        const h = 5 + Math.random() * 5
+
+        // Rich, deep natural building colors (Low lightness, high saturation)
+        const hue = 25 + Math.random() * 20  // Warm ochre to sienna (25-45°)
+        const sat = 50 + Math.random() * 30  // Vivid saturation (50-80%)
+        const lig = 35 + Math.random() * 15  // Deep richness (35-50%)
+        const col = `hsl(${hue}, ${sat}%, ${lig}%)`
 
         buildings.push(
           <Building
-            key={`b-${buildings.length}`}
-            type={bType}
+            key={`ring${ringIdx}-${r}-${s}`}
+            type={type}
             width={width}
             depth={depth}
-            height={bHeight}
-            color={`hsl(0, 0%, ${75 + Math.random() * 15}%)`} // Light grey variations
-            position={[x, 10, z]}
+            height={h}
+            color={col}
+            position={[x, 10.5, z]}
             rotation={[0, rot, 0]}
           />
         )
@@ -538,36 +764,64 @@ function App() {
     }
   })
 
+
   return (
     <Canvas
       camera={{ position: [300, 300, 300], fov: 45 }}
       style={{ width: '100vw', height: '100vh' }}
     >
-      <ambientLight intensity={0.6} />
-      <hemisphereLight skyColor={"#ffffff"} groundColor={"#a8874f"} intensity={0.6} />
-      <directionalLight position={[100, 200, 100]} intensity={1.2} castShadow />
+      <ambientLight intensity={0.4} />
+      <hemisphereLight skyColor={"#87ceeb"} groundColor={"#95775e"} intensity={0.5} />
 
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.5, 0]}>
-        <planeGeometry args={[1200, 1200]} />
-        <meshStandardMaterial color="#fcdd76" roughness={0.8} />
+      {/* Atmospheric Haze (Updated to floor color) */}
+      <fogExp2 attach="fog" args={["#95775e", 0.0006]} />
+
+      {/* Sun Light Source (Balanced Intensity) */}
+      <directionalLight
+        position={[400, 300, -400]}
+        intensity={1.4}
+        castShadow
+        shadow-mapSize={[4096, 4096]}
+        shadow-camera-left={-800}
+        shadow-camera-right={800}
+        shadow-camera-top={800}
+        shadow-camera-bottom={-800}
+      />
+
+      {/* Magnificent Blue Sky */}
+      <Sky
+        distance={450000}
+        sunPosition={[400, 300, -400]}
+        inclination={0}
+        azimuth={0.25}
+      />
+
+      {/* Visible Sun Mesh */}
+      <mesh position={[4000, 3000, -4000]}>
+        <sphereGeometry args={[150, 64, 64]} />
+        <meshBasicMaterial color="#fffbe6" />
       </mesh>
+
+      {/* Higher Fidelity Backdrop */}
+      <Mountains />
+      <OrganicTerrain />
+
+      {/* Professional Moat and Ditch System */}
+      <CityMoat outerWallRadius={outerWallRadius} />
+
+      {/* Atmospheric highlights */}
+      <Sparkles count={400} scale={[1500, 200, 1500]} size={2} speed={0.4} color="#ffd700" opacity={0.5} />
 
       <mesh position={[0, lowLevel / 2, 0]}>
-        {/* OPTIMIZATION: Reduced cylinder segments 64 -> 48 */}
+        {/* Main City Floor Foundation */}
         <cylinderGeometry args={[outerWallRadius + 2, outerWallRadius + 5, lowLevel, 48]} />
-        <meshStandardMaterial color="#4b3621" /> {/* Transformed white baseplate to Dark Brown */}
-      </mesh>
-
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 1, 0]}>
-        {/* OPTIMIZATION: Reduced ring segments */}
-        <ringGeometry args={[outerWallRadius + 5, outerWallRadius + 45, 48]} />
-        <meshStandardMaterial color="#aaddff" roughness={0.1} metalness={0.1} />
+        <meshStandardMaterial color="#95775e" roughness={0.8} /> {/* Requested color */}
       </mesh>
 
       <mesh position={[0, highLevel / 2, 0]}>
-        {/* Inner elevated platform for green zone */}
+        {/* Inner elevated platform (Green Zone Base) */}
         <cylinderGeometry args={[100, 100, highLevel, 48]} />
-        <meshStandardMaterial color="#e6ddc4" />
+        <meshStandardMaterial color="#7a614d" roughness={0.9} /> {/* Slightly shaded version */}
       </mesh>
 
       <group>
@@ -593,8 +847,13 @@ function App() {
                Radius 160: 192 segments.
                Radius 220: 288 segments (bastionCount=48 ensures correct interval).
           */}
-          <CityWall radius={100} height={35} thickness={6} color="#d4b27d" segments={120} gates={gates} gateWidth={getGateWidth(100)} bastionCount={0} hasCrenellations={false} />
-          <CityWall radius={160} height={30} thickness={8} color="#c0a067" segments={192} gates={gates} gateWidth={getGateWidth(160)} bastionCount={0} hasCrenellations={false} />
+          <CityWall radius={100} height={17.5} thickness={6} color="#d4b27d" segments={120} gates={gates} gateWidth={getGateWidth(100)} bastionCount={0} hasCrenellations={false} />
+          <CityWall radius={160} height={15} thickness={8} color="#c0a067" segments={192} gates={gates} gateWidth={getGateWidth(160)} bastionCount={0} hasCrenellations={false} />
+
+          {/* Blockades at cardinal intersections with wall 160 */}
+          {gates.map((angle, i) => (
+            <Blockade key={`block-${i}`} radius={160} angle={angle} color="#c4a66d" />
+          ))}
           <CityWall radius={220} height={35} thickness={12} color="#c4a66d" segments={288} gates={gates} gateWidth={getGateWidth(220)} bastionCount={48} hasCrenellations={true} />
 
           {gates.map((angle, i) => (
@@ -602,7 +861,7 @@ function App() {
           ))}
         </group>
 
-        {/* Buildings on the Dark Brown baseplate (y=lowLevel) */}
+        {/* Dense Residential District */}
         {buildings}
 
         <group position={[0, 0, 0]}>
